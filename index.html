@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ART Studio — Standup &amp; Load Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --line:#2a2f3a;
+    --txt:#e8eaed; --muted:#9aa3b2; --faint:#6b7280;
+    --accent:#6c8cff; --accent2:#27314a;
+    --green:#3fb950; --amber:#d9a23b; --red:#e5534b; --grey:#3a414f;
+    --radius:12px;
+    --font:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--font);font-size:14px;-webkit-font-smoothing:antialiased}
+  .app{display:flex;min-height:100vh}
+  .side{width:212px;background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+  .logo{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
+  .logo .mark{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--accent),#a06cff);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:#fff}
+  .logo b{font-size:15px;letter-spacing:.3px}
+  .logo small{display:block;color:var(--muted);font-size:11px;font-weight:400}
+  .nav{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+  .nav button{display:flex;align-items:center;gap:10px;background:none;border:none;color:var(--muted);text-align:left;padding:10px 12px;border-radius:9px;cursor:pointer;font-size:13.5px;font-family:var(--font);transition:.12s}
+  .nav button:hover{background:var(--panel2);color:var(--txt)}
+  .nav button.active{background:var(--accent2);color:#fff;font-weight:600}
+  .nav .ico{width:18px;text-align:center;font-size:15px}
+  .side .foot{margin-top:auto;font-size:11px;color:var(--faint);padding:8px;line-height:1.5;border-top:1px solid var(--line)}
+
+  .main{flex:1;padding:24px 30px;max-width:1320px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+  .head h1{margin:0;font-size:22px;font-weight:700}
+  .head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .periodbar{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px 6px}
+  .periodbar button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:5px 9px;border-radius:7px;font-family:var(--font)}
+  .periodbar button:hover{background:var(--panel2);color:var(--txt)}
+  .periodbar .lab{font-weight:600;color:var(--txt);min-width:150px;text-align:center;font-size:13px}
+  .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px}
+  .seg button{background:none;border:none;color:var(--muted);padding:6px 13px;border-radius:7px;cursor:pointer;font-size:13px;font-family:var(--font)}
+  .seg button.active{background:var(--accent);color:#fff;font-weight:600}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .kpi .v{font-size:26px;font-weight:700;letter-spacing:.5px}
+  .kpi .l{color:var(--muted);font-size:12px;margin-top:3px}
+  .kpi .sub{font-size:11.5px;margin-top:6px;color:var(--faint)}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  .panel h3{margin:0 0 14px;font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+  .panel h3 .hint{font-weight:400;color:var(--faint);font-size:11.5px}
+
+  .loadrow{display:grid;grid-template-columns:160px 1fr 80px;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+  .loadrow:last-child{border-bottom:none}
+  .who{display:flex;align-items:center;gap:9px;min-width:0}
+  .av{width:28px;height:28px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff}
+  .who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .who .rl{font-size:11px;color:var(--faint)}
+  .bar{height:18px;background:var(--panel2);border-radius:6px;overflow:hidden;position:relative;display:flex}
+  .bar .seg-fill{height:100%;opacity:.92}
+  .bar.cap-over{box-shadow:inset 0 0 0 1.5px var(--red)}
+  .loadnum{text-align:right;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600}
+  .loadnum small{color:var(--faint);font-weight:400}
+
+  .standup-grid{display:grid;grid-template-columns:1fr 360px;gap:16px;align-items:start}
+  .person-strip{display:flex;flex-direction:column;gap:10px}
+  .pcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px}
+  .pcard .ptop{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+  .pcard .ptop .who .nm{font-weight:600}
+  .joblist{display:flex;flex-direction:column;gap:6px}
+  .job{display:flex;align-items:center;gap:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px}
+  .job .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .job .jt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .job .jb{color:var(--muted);font-size:11px}
+  .tag{font-size:10.5px;padding:2px 7px;border-radius:20px;font-weight:600;white-space:nowrap}
+  .tag.planned{background:rgba(63,185,80,.16);color:#6fd47e}
+  .tag.adhoc{background:rgba(229,83,75,.16);color:#f3897f}
+  .tag.done{background:rgba(120,130,150,.18);color:#9aa3b2;text-decoration:line-through}
+  .eff{font-weight:700;font-variant-numeric:tabular-nums;color:var(--txt);font-size:12px}
+  .job .x{color:var(--faint);cursor:pointer;font-size:14px;padding:0 2px}
+  .job .x:hover{color:var(--red)}
+  .job .chk{cursor:pointer;color:var(--faint);font-size:14px}
+  .job .chk:hover{color:var(--green)}
+  .job.is-done{opacity:.6}
+  .empty{color:var(--faint);font-size:12px;font-style:italic;padding:4px 2px}
+
+  .addbox{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;position:sticky;top:20px}
+  .addbox h3{margin:0 0 14px;font-size:14px}
+  .field{margin-bottom:11px}
+  .field label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:5px;font-weight:500}
+  input,select,textarea{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:9px 10px;font-size:13px;font-family:var(--font)}
+  input:focus,select:focus{outline:none;border-color:var(--accent)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{flex:1;text-align:center;padding:8px 6px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:12.5px;color:var(--muted);background:var(--panel2)}
+  .chip.on{border-color:var(--accent);color:#fff;background:var(--accent2);font-weight:600}
+  .chip.on.adhoc{border-color:var(--red);background:rgba(229,83,75,.18);color:#f3897f}
+  .chip.on.planned{border-color:var(--green);background:rgba(63,185,80,.16);color:#6fd47e}
+  .btn{width:100%;background:var(--accent);color:#fff;border:none;border-radius:9px;padding:11px;font-size:14px;font-weight:600;cursor:pointer;font-family:var(--font);margin-top:4px}
+  .btn:hover{filter:brightness(1.08)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.sec{background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
+  .btn.ghost{background:none;border:1px solid var(--line);color:var(--muted)}
+  .btn.sm{width:auto;padding:8px 14px;font-size:13px}
+  .btn.danger{color:#f3897f;border-color:#5a2f2c}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;padding:9px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+  td{padding:9px 10px;border-bottom:1px solid var(--line)}
+  tr:hover td{background:var(--panel2)}
+  .tablewrap{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius)}
+  .pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:600}
+
+  .heat{display:grid;gap:4px}
+  .heat .hh{display:grid;grid-template-columns:160px repeat(var(--cols),1fr) 64px;gap:6px;align-items:center}
+  .heat .hc{height:34px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+  .heat .colhdr{color:var(--muted);font-size:11px;text-align:center;font-weight:600;padding-bottom:2px}
+
+  .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .toolbar input,.toolbar select{width:auto;min-width:130px}
+  .spacer{flex:1}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:10px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .hide{display:none}
+  .note{background:var(--accent2);border:1px solid #36436b;border-radius:10px;padding:11px 14px;font-size:12.5px;color:#cdd6f4;margin-bottom:16px;line-height:1.5}
+  .chartwrap{position:relative;height:230px}
+  canvas{max-height:230px}
+
+  /* roster */
+  .roster-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  .addline{display:flex;gap:8px;margin-bottom:14px}
+  .addline input,.addline select{flex:1}
+  .rlist{display:flex;flex-direction:column;gap:6px;max-height:520px;overflow:auto}
+  .ritem{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+  .ritem .nm{flex:1;font-weight:500}
+  .ritem .role{color:var(--faint);font-size:12px;margin-right:4px}
+  .ritem .ed,.ritem .rm{cursor:pointer;color:var(--faint);font-size:13px;padding:2px 4px}
+  .ritem .ed:hover{color:var(--accent)} .ritem .rm:hover{color:var(--red)}
+  .count{color:var(--faint);font-size:12px;margin-top:8px}
+
+  .bigempty{text-align:center;padding:48px 20px;color:var(--muted)}
+  .bigempty h2{color:var(--txt);font-size:18px;margin:0 0 8px}
+  .bigempty p{margin:0 0 18px}
+  .bigempty .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+  #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--txt);padding:10px 18px;border-radius:24px;font-size:13px;opacity:0;transition:.25s;pointer-events:none;z-index:60}
+  #toast.show{opacity:1}
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-thumb{background:#333a47;border-radius:6px}
+  @media(max-width:1100px){.standup-grid,.roster-grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><div class="mark">A</div><div><b>ART Studio</b><small>Standup &amp; Load</small></div></div>
+    <nav class="nav" id="nav">
+      <button data-view="standup" class="active"><span class="ico">●</span> Daily Standup</button>
+      <button data-view="load"><span class="ico">▦</span> Team Load</button>
+      <button data-view="insights"><span class="ico">◔</span> Work Insights</button>
+      <button data-view="roster"><span class="ico">☰</span> Roster</button>
+      <button data-view="data"><span class="ico">≣</span> Records &amp; Export</button>
+    </nav>
+    <div class="foot">
+      <span id="foot-stats"></span><br>
+      <span id="sync-badge">🟢 Live · synced</span><br>
+      Shared with everyone viewing this dashboard.
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- STANDUP -->
+    <section id="view-standup">
+      <div class="head">
+        <div><h1>Daily Standup</h1><p>Allocate today's work and see who has room.</p></div>
+        <div class="periodbar">
+          <button id="d-prev">‹</button><span class="lab" id="d-label">Today</span>
+          <button id="d-next">›</button><button id="d-today" title="Jump to today">⟳</button>
+        </div>
+      </div>
+      <div id="standup-needroster" class="hide">
+        <div class="bigempty">
+          <h2>Build your roster first</h2>
+          <p>Add your team members and brands, then you can log daily work against them.</p>
+          <div class="row">
+            <button class="btn sm" onclick="show('roster')">Go to Roster</button>
+            <button class="btn sm sec" onclick="loadSample()">Load sample data to try it</button>
+          </div>
+        </div>
+      </div>
+      <div id="standup-body">
+        <div class="kpis" id="standup-kpis"></div>
+        <div class="standup-grid">
+          <div class="person-strip" id="standup-people"></div>
+          <div class="addbox">
+            <h3>➕ Add a job</h3>
+            <div class="field"><label>Job / deliverable</label><input id="f-title" placeholder="e.g. Diwali key visual v2" /></div>
+            <div class="row2">
+              <div class="field"><label>Brand</label><select id="f-brand"></select></div>
+              <div class="field"><label>Assign to</label><select id="f-person"></select></div>
+            </div>
+            <div class="row2">
+              <div class="field"><label>Category</label><select id="f-cat"></select></div>
+              <div class="field"><label>Type</label><select id="f-type"></select></div>
+            </div>
+            <div class="field"><label>Effort (days)</label><div class="chips" id="f-eff"></div></div>
+            <div class="field"><label>Nature</label>
+              <div class="chips">
+                <div class="chip planned on" data-nat="Planned">Planned</div>
+                <div class="chip adhoc" data-nat="Adhoc">Adhoc</div>
+              </div>
+            </div>
+            <button class="btn" id="f-add">Add to standup</button>
+            <p style="font-size:11px;color:var(--faint);margin:10px 0 0;text-align:center">Logged on <span id="f-date-lbl"></span></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOAD -->
+    <section id="view-load" class="hide">
+      <div class="head">
+        <div><h1>Team Load</h1><p>How loaded each artist is. Capacity = 1 day / person / working day.</p></div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="seg" id="load-seg"><button data-per="week" class="active">Week</button><button data-per="month">Month</button></div>
+          <div class="periodbar"><button id="l-prev">‹</button><span class="lab" id="l-label"></span><button id="l-next">›</button></div>
+        </div>
+      </div>
+      <div class="kpis" id="load-kpis"></div>
+      <div class="panel" style="margin-bottom:16px">
+        <h3>Load per artist <span class="hint" id="load-cap-hint"></span></h3>
+        <div id="load-bars"></div>
+        <div class="legend">
+          <span><i style="background:var(--green)"></i> Comfortable (&lt;80%)</span>
+          <span><i style="background:var(--amber)"></i> Full (80–100%)</span>
+          <span><i style="background:var(--red)"></i> Overloaded (&gt;100%)</span>
+          <span><i style="background:var(--grey)"></i> Free capacity</span>
+        </div>
+      </div>
+      <div class="panel" id="heat-panel">
+        <h3>Day-by-day heatmap <span class="hint">days of effort booked per artist</span></h3>
+        <div class="heat" id="heat-grid"></div>
+      </div>
+    </section>
+
+    <!-- INSIGHTS -->
+    <section id="view-insights" class="hide">
+      <div class="head">
+        <div><h1>Work Insights</h1><p>What kind of work is flowing through the studio, and how much is unplanned.</p></div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="seg" id="ins-seg"><button data-per="week" class="active">Week</button><button data-per="month">Month</button></div>
+          <div class="periodbar"><button id="i-prev">‹</button><span class="lab" id="i-label"></span><button id="i-next">›</button></div>
+        </div>
+      </div>
+      <div class="kpis" id="ins-kpis"></div>
+      <div class="grid2" style="margin-bottom:16px">
+        <div class="panel"><h3>Planned vs Adhoc <span class="hint">share of effort (days)</span></h3><div class="chartwrap"><canvas id="ch-nature"></canvas></div></div>
+        <div class="panel"><h3>Work by category <span class="hint">days of effort</span></h3><div class="chartwrap"><canvas id="ch-cat"></canvas></div></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h3>Effort by brand <span class="hint">days</span></h3><div class="chartwrap"><canvas id="ch-brand"></canvas></div></div>
+        <div class="panel"><h3>Top work types <span class="hint">days</span></h3><div class="chartwrap"><canvas id="ch-type"></canvas></div></div>
+      </div>
+    </section>
+
+    <!-- ROSTER -->
+    <section id="view-roster" class="hide">
+      <div class="head"><div><h1>Roster</h1><p>Add your team and your brands. Everything else is built from this list.</p></div>
+        <button class="btn sm sec" id="r-sample">Load sample data</button>
+      </div>
+      <div class="roster-grid">
+        <div class="panel">
+          <h3>Team members <span class="hint" id="r-pcount"></span></h3>
+          <div class="addline">
+            <input id="r-pname" placeholder="Full name (e.g. Aisha Khan)" />
+            <input id="r-prole" placeholder="Role (e.g. Sr. Designer)" list="rolelist" style="max-width:150px" />
+            <datalist id="rolelist"><option>Sr. Designer</option><option>Designer</option><option>Motion</option><option>Junior</option><option>Intern</option></datalist>
+            <button class="btn sm" id="r-padd">Add</button>
+          </div>
+          <div class="rlist" id="r-people"></div>
+        </div>
+        <div class="panel">
+          <h3>Brands <span class="hint" id="r-bcount"></span></h3>
+          <div class="addline">
+            <input id="r-bname" placeholder="Brand / client name" />
+            <button class="btn sm" id="r-badd">Add</button>
+          </div>
+          <div class="rlist" id="r-brands"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DATA -->
+    <section id="view-data" class="hide">
+      <div class="head"><div><h1>Records &amp; Export</h1><p>Every job logged, daily. This is your full history.</p></div></div>
+      <div class="note">🔄 This data is shared live with everyone viewing this dashboard — changes sync automatically every few seconds. Use <b>Export to Excel</b> to keep a point-in-time spreadsheet copy.</div>
+      <div class="toolbar">
+        <select id="flt-brand"><option value="">All brands</option></select>
+        <select id="flt-person"><option value="">All artists</option></select>
+        <select id="flt-cat"><option value="">All categories</option></select>
+        <select id="flt-nat"><option value="">Planned + Adhoc</option><option>Planned</option><option>Adhoc</option></select>
+        <input type="date" id="flt-from" title="From" />
+        <input type="date" id="flt-to" title="To" />
+        <div class="spacer"></div>
+        <button class="btn sec sm" id="btn-xlsx">⬇ Export to Excel</button>
+        <button class="btn ghost sm" id="btn-csv">⬇ CSV</button>
+        <button class="btn ghost sm danger" id="btn-clear">Clear all jobs</button>
+      </div>
+      <div class="tablewrap">
+        <table><thead><tr>
+          <th>Date</th><th>Job</th><th>Brand</th><th>Category</th><th>Type</th><th>Artist</th><th>Nature</th><th>Days</th><th>Status</th><th></th>
+        </tr></thead><tbody id="data-body"></tbody></table>
+      </div>
+      <p class="count" id="data-count"></p>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ============================================================
+   ART STUDIO — local-only tracker. Saves to this browser.
+   ============================================================ */
+const K_DATA='artstudio_shared_v1';
+let dataVersion=0, isSyncing=false, savingNow=false, lastSyncAt=null, pollTimer=null;
+
+const CATS = {
+  "Social":   {types:["Static","Carousel","GIF"]},
+  "Content":  {types:["Emailer","Brochure","Small Video","Film"]},
+  "Brand":    {types:["Guidelines","Brand Book"]},
+  "Digital":  {types:["Web Page","Landing Page","App Screen"]},
+  "Campaign": {types:["Key Visual","Extensions"]}
+};
+const CAT_HEX={Social:"#6c8cff",Content:"#f78c6b",Brand:"#c792ea",Digital:"#56d4dd",Campaign:"#ffd166"};
+const EFFORTS=[0.25,0.5,1,1.5,2,3];
+const PAL=["#6c8cff","#f78c6b","#c792ea","#56d4dd","#ffd166","#3fb950","#e5534b","#f2a3c7","#9ece6a","#7aa2f7","#bb9af7","#e0af68"];
+
+/* state */
+let people=[];    // [{id,name,role}]
+let brands=[];    // [string]
+let jobs=[];      // [{id,date,title,brand,cat,type,personId,personName,nature,effort,status}]
+let standupDate=new Date();
+let loadAnchor=new Date(), loadPeriod='week';
+let insAnchor=new Date(), insPeriod='week';
+let charts={}, curView='standup';
+
+/* helpers */
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
+const startOfWeek=d=>{const x=new Date(d);const day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);x.setHours(0,0,0,0);return x;};
+const isWeekday=d=>{const g=d.getDay();return g>=1&&g<=5;};
+function workingDaysInMonth(d){let c=0;const y=d.getFullYear(),m=d.getMonth();const last=new Date(y,m+1,0).getDate();for(let i=1;i<=last;i++){if(isWeekday(new Date(y,m,i)))c++;}return c;}
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const DOW2=d=>["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()];
+function fmtDay(d){const t=iso(d),today=iso(new Date());if(t===today)return "Today · "+d.getDate()+" "+MONTHS[d.getMonth()];if(t===iso(addDays(new Date(),-1)))return "Yesterday · "+d.getDate()+" "+MONTHS[d.getMonth()];return DOW2(d)+" "+d.getDate()+" "+MONTHS[d.getMonth()];}
+const initials=n=>{n=(n||'?').trim();const w=n.split(/\s+/);return ((w[0]||'')[0]||'')+((w[1]||'')[0]||'')||n[0]||'?';};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const kpi=(v,l,sub)=>`<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div><div class="sub">${sub||''}</div></div>`;
+const v=id=>document.getElementById(id).value;
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),2000);}
+
+/* color by id (stable) */
+const personColor=id=>PAL[((id%PAL.length)+PAL.length)%PAL.length];
+const brandColor=name=>{const i=brands.indexOf(name);return i>=0?PAL[i%PAL.length]:"#7f8696";};
+
+/* people used for rendering = roster + any historical names from jobs not in roster */
+function peopleEff(){
+  const map=new Map();
+  people.forEach(p=>map.set(p.id,{id:p.id,name:p.name,role:p.role}));
+  jobs.forEach(j=>{ if(!map.has(j.personId)) map.set(j.personId,{id:j.personId,name:j.personName||'(removed)',role:'(removed)'}); });
+  return Array.from(map.values());
+}
+const personName=id=>{const p=people.find(x=>x.id===id);if(p)return p.name;const j=jobs.find(x=>x.personId===id);return j?j.personName:'(removed)';};
+
+/* persistence — shared, synced storage so every viewer of this dashboard sees the same data */
+async function saveAll(){
+  updateFoot();
+  dataVersion++;
+  const payload={people,brands,jobs,version:dataVersion,updatedAt:Date.now()};
+  savingNow=true;setSyncBadge('saving');
+  try{
+    const res=await window.storage.set(K_DATA,JSON.stringify(payload),true);
+    if(!res)throw new Error('empty result');
+    lastSyncAt=Date.now();setSyncBadge('live');
+  }catch(e){
+    console.error('Storage save error:',e);
+    setSyncBadge('error');
+    toast('Could not sync — will retry shortly');
+  }
+  savingNow=false;
+}
+async function loadAll(){
+  try{
+    const res=await window.storage.get(K_DATA,true);
+    const parsed=res&&res.value?JSON.parse(res.value):null;
+    people=(parsed&&parsed.people)||[];
+    brands=(parsed&&parsed.brands)||[];
+    jobs=(parsed&&parsed.jobs)||[];
+    dataVersion=(parsed&&parsed.version)||0;
+    lastSyncAt=Date.now();
+  }catch(e){
+    // no shared data yet — first person to open this dashboard
+    people=[];brands=[];jobs=[];dataVersion=0;
+  }
+}
+async function checkForUpdates(){
+  if(isSyncing||savingNow)return;
+  isSyncing=true;
+  try{
+    const res=await window.storage.get(K_DATA,true);
+    if(res&&res.value){
+      const parsed=JSON.parse(res.value);
+      if((parsed.version||0)>dataVersion){
+        people=parsed.people||[];brands=parsed.brands||[];jobs=parsed.jobs||[];
+        dataVersion=parsed.version||0;
+        refreshSelects();renderCurrent();updateFoot();
+        toast('Updated by a teammate');
+      }
+    }
+    lastSyncAt=Date.now();setSyncBadge('live');
+  }catch(e){
+    setSyncBadge('error');
+  }
+  isSyncing=false;
+}
+function setSyncBadge(state){
+  const el=document.getElementById('sync-badge');if(!el)return;
+  if(state==='saving')el.innerHTML='🟡 Saving…';
+  else if(state==='error')el.innerHTML='🔴 Sync issue — retrying';
+  else el.innerHTML='🟢 Live · synced';
+}
+function nextPid(){return (people.reduce((m,p)=>Math.max(m,p.id),0)|| jobs.reduce((m,j)=>Math.max(m,j.personId),0) ||0)+1;}
+function nextJid(){return (jobs.reduce((m,j)=>Math.max(m,j.id),0)||0)+1;}
+function updateFoot(){document.getElementById('foot-stats').textContent=`${people.length} people · ${brands.length} brands · ${jobs.length} jobs`;}
+
+/* aggregation */
+const jobsOnDay=ds=>jobs.filter(j=>j.date===ds);
+const jobsInRange=(from,to)=>{const f=iso(from),t=iso(to);return jobs.filter(j=>j.date>=f&&j.date<=t);};
+function periodRange(anchor,period){
+  if(period==='week'){const s=startOfWeek(anchor);return[s,addDays(s,4)];}
+  const y=anchor.getFullYear(),m=anchor.getMonth();return[new Date(y,m,1),new Date(y,m+1,0)];
+}
+
+/* ============ ROSTER ============ */
+function renderRoster(){
+  document.getElementById('r-pcount').textContent=people.length+' people';
+  document.getElementById('r-bcount').textContent=brands.length+' brands';
+  const pl=document.getElementById('r-people');
+  pl.innerHTML=people.length?people.map(p=>`<div class="ritem">
+      <div class="av" style="background:${personColor(p.id)}">${esc(initials(p.name))}</div>
+      <div class="nm">${esc(p.name)}</div><div class="role">${esc(p.role||'')}</div>
+      <span class="ed" title="Edit" onclick="editPerson(${p.id})">✎</span>
+      <span class="rm" title="Remove" onclick="removePerson(${p.id})">✕</span></div>`).join('')
+    :'<div class="empty">No team members yet. Add names above.</div>';
+  const bl=document.getElementById('r-brands');
+  bl.innerHTML=brands.length?brands.map((b,i)=>`<div class="ritem">
+      <div class="av" style="background:${PAL[i%PAL.length]};font-size:12px">${esc(initials(b))}</div>
+      <div class="nm">${esc(b)}</div>
+      <span class="ed" title="Rename" onclick="editBrand(${i})">✎</span>
+      <span class="rm" title="Remove" onclick="removeBrand(${i})">✕</span></div>`).join('')
+    :'<div class="empty">No brands yet. Add brands above.</div>';
+}
+function addPerson(){
+  const nameEl=document.getElementById('r-pname'),roleEl=document.getElementById('r-prole');
+  const name=nameEl.value.trim();if(!name){nameEl.focus();return;}
+  people.push({id:nextPid(),name,role:roleEl.value.trim()});
+  nameEl.value='';roleEl.value='';nameEl.focus();
+  saveAll();renderRoster();refreshSelects();toast('Added '+name);
+}
+window.editPerson=function(id){
+  const p=people.find(x=>x.id===id);if(!p)return;
+  const name=prompt('Name:',p.name);if(name===null)return;
+  const role=prompt('Role:',p.role||'');if(role===null)return;
+  p.name=name.trim()||p.name;p.role=role.trim();
+  saveAll();renderRoster();refreshSelects();if(curView!=='roster')renderCurrent();
+};
+window.removePerson=function(id){
+  const p=people.find(x=>x.id===id);if(!p)return;
+  const n=jobs.filter(j=>j.personId===id).length;
+  if(!confirm(`Remove ${p.name}? Their ${n} past job(s) stay in the records as history.`))return;
+  people=people.filter(x=>x.id!==id);saveAll();renderRoster();refreshSelects();
+};
+function addBrand(){
+  const el=document.getElementById('r-bname');const name=el.value.trim();if(!name)return;
+  if(brands.some(b=>b.toLowerCase()===name.toLowerCase())){toast('Already in list');return;}
+  brands.push(name);el.value='';el.focus();saveAll();renderRoster();refreshSelects();toast('Added '+name);
+}
+window.editBrand=function(i){
+  const name=prompt('Brand name:',brands[i]);if(name===null)return;
+  const nn=name.trim();if(!nn)return;
+  // update existing jobs to keep them linked to the renamed brand
+  const old=brands[i];jobs.forEach(j=>{if(j.brand===old)j.brand=nn;});
+  brands[i]=nn;saveAll();renderRoster();refreshSelects();if(curView!=='roster')renderCurrent();
+};
+window.removeBrand=function(i){
+  if(!confirm(`Remove brand "${brands[i]}"? Past jobs keep the name in history.`))return;
+  brands.splice(i,1);saveAll();renderRoster();refreshSelects();
+};
+
+/* ============ STANDUP ============ */
+function renderStandup(){
+  const need=people.length===0||brands.length===0;
+  document.getElementById('standup-needroster').classList.toggle('hide',!need);
+  document.getElementById('standup-body').classList.toggle('hide',need);
+  if(need)return;
+  document.getElementById('d-label').textContent=fmtDay(standupDate);
+  document.getElementById('f-date-lbl').textContent=fmtDay(standupDate).replace('Today · ','').replace('Yesterday · ','');
+  const ds=iso(standupDate),dayJobs=jobsOnDay(ds);
+  const totalDays=sum(dayJobs,j=>j.effort);
+  const adhocDays=sum(dayJobs.filter(j=>j.nature==='Adhoc'),j=>j.effort);
+  const activePeople=new Set(dayJobs.map(j=>j.personId)).size;
+  const capacity=people.length;
+  const util=capacity?Math.round(totalDays/capacity*100):0;
+  const adhocPct=totalDays?Math.round(adhocDays/totalDays*100):0;
+  document.getElementById('standup-kpis').innerHTML=
+    kpi(dayJobs.length,'Jobs today','across '+activePeople+' artists')+
+    kpi(totalDays.toFixed(2),'Days of effort booked','of '+capacity+' available ('+util+'%)')+
+    kpi(adhocPct+'%','Adhoc today',adhocDays.toFixed(2)+' of '+totalDays.toFixed(2)+' days unplanned')+
+    kpi(Math.max(capacity-activePeople,0),'Artists with no work','room to assign');
+  const eff=peopleEff();
+  const byPerson={};eff.forEach(p=>byPerson[p.id]={p,jobs:[],load:0});
+  dayJobs.forEach(j=>{if(byPerson[j.personId]){byPerson[j.personId].jobs.push(j);byPerson[j.personId].load+=j.effort;}});
+  const ordered=Object.values(byPerson).sort((a,b)=>b.load-a.load);
+  document.getElementById('standup-people').innerHTML=ordered.map(({p,jobs:js,load})=>{
+    const pct=Math.min(load*100,140);
+    const col=load>1?'var(--red)':load>=0.8?'var(--amber)':load>0?'var(--green)':'var(--grey)';
+    const jobsHtml=js.length?js.map(jobRow).join(''):'<div class="empty">No work assigned — free capacity</div>';
+    return `<div class="pcard"><div class="ptop">
+        <div class="who"><div class="av" style="background:${personColor(p.id)}">${esc(initials(p.name))}</div>
+          <div><div class="nm">${esc(p.name)}</div><div class="rl">${esc(p.role)}</div></div></div>
+        <div class="loadnum" style="color:${col}">${load.toFixed(2)}<small> / 1 day</small></div></div>
+      <div class="bar ${load>1?'cap-over':''}"><div class="seg-fill" style="width:${pct}%;background:${col}"></div></div>
+      <div class="joblist" style="margin-top:9px">${jobsHtml}</div></div>`;
+  }).join('');
+}
+function jobRow(j){
+  const done=j.status==='Done';
+  return `<div class="job ${done?'is-done':''}">
+    <span class="dot" style="background:${CAT_HEX[j.cat]||'#888'}"></span>
+    <div class="jt">${esc(j.title)} <span class="jb">· ${esc(j.brand)} · ${esc(j.type)}</span></div>
+    <span class="tag ${j.nature.toLowerCase()}">${esc(j.nature)}</span>
+    <span class="eff">${j.effort}d</span>
+    <span class="chk" title="Toggle done" onclick="toggleDone(${j.id})">${done?'↺':'✓'}</span>
+    <span class="x" title="Delete" onclick="askDel(${j.id})">✕</span></div>`;
+}
+window.toggleDone=function(id){const j=jobs.find(x=>x.id===id);if(j){j.status=j.status==='Done'?'Active':'Done';saveAll();renderCurrent();}};
+window.askDel=function(id){jobs=jobs.filter(x=>x.id!==id);saveAll();renderCurrent();};
+
+/* ============ LOAD ============ */
+function renderLoad(){
+  const [from,to]=periodRange(loadAnchor,loadPeriod);
+  document.getElementById('l-label').textContent=periodLabel(loadAnchor,loadPeriod,from,to);
+  const rangeJobs=jobsInRange(from,to);
+  const capPer=loadPeriod==='week'?5:workingDaysInMonth(loadAnchor);
+  document.getElementById('load-cap-hint').textContent='capacity '+capPer+' days / artist';
+  const eff=peopleEff();
+  const totalDays=sum(rangeJobs,j=>j.effort);
+  const teamCap=capPer*(people.length||eff.length);
+  const util=teamCap?Math.round(totalDays/teamCap*100):0;
+  const perP=eff.map(p=>({p,load:sum(rangeJobs.filter(j=>j.personId===p.id),j=>j.effort)}));
+  const over=perP.filter(x=>x.load>capPer).length;
+  const free=perP.filter(x=>x.load<capPer*0.8).length;
+  document.getElementById('load-kpis').innerHTML=
+    kpi(totalDays.toFixed(1),'Days booked',loadPeriod==='week'?'this week':'this month')+
+    kpi(util+'%','Team utilization','of '+teamCap+' available days')+
+    kpi(over,'Overloaded artists','above capacity')+
+    kpi(free,'Have spare room','under 80% loaded');
+  perP.sort((a,b)=>b.load-a.load);
+  document.getElementById('load-bars').innerHTML=perP.length?perP.map(({p,load})=>{
+    const ratio=capPer?load/capPer:0,pct=Math.min(ratio*100,100);
+    const col=ratio>1?'var(--red)':ratio>=0.8?'var(--amber)':'var(--green)';
+    const overflow=ratio>1?`<span style="color:var(--red);font-weight:700"> +${(load-capPer).toFixed(1)}</span>`:'';
+    return `<div class="loadrow"><div class="who"><div class="av" style="background:${personColor(p.id)}">${esc(initials(p.name))}</div>
+        <div class="nm" title="${esc(p.name)}">${esc(p.name)}</div></div>
+      <div class="bar ${ratio>1?'cap-over':''}"><div class="seg-fill" style="width:${pct}%;background:${col}"></div></div>
+      <div class="loadnum">${load.toFixed(1)}${overflow}<small>/${capPer}</small></div></div>`;
+  }).join(''):'<div class="empty">No team members yet — add them in Roster.</div>';
+  renderHeat(from,to);
+}
+function periodLabel(anchor,period,from,to){
+  if(period==='week')return `${from.getDate()} ${MONTHS[from.getMonth()]} – ${to.getDate()} ${MONTHS[to.getMonth()]}`;
+  return `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`;
+}
+function renderHeat(from,to){
+  const panel=document.getElementById('heat-panel'),grid=document.getElementById('heat-grid');
+  let days=[];for(let d=new Date(from);d<=to;d=addDays(d,1)){if(isWeekday(d))days.push(new Date(d));}
+  if(days.length>23||peopleEff().length===0){panel.classList.add('hide');return;}panel.classList.remove('hide');
+  grid.style.setProperty('--cols',days.length);
+  let html=`<div class="hh"><div class="colhdr" style="text-align:left">Artist</div>`;
+  days.forEach(d=>{html+=`<div class="colhdr">${loadPeriod==='week'?DOW2(d):d.getDate()}</div>`;});
+  html+=`<div class="colhdr">Total</div></div>`;
+  const rows=peopleEff().map(p=>{
+    const cells=days.map(d=>{const ds=iso(d);return sum(jobs.filter(j=>j.personId===p.id&&j.date===ds),j=>j.effort);});
+    return{p,cells,total:cells.reduce((a,b)=>a+b,0)};
+  }).sort((a,b)=>b.total-a.total);
+  rows.forEach(({p,cells,total})=>{
+    html+=`<div class="hh"><div class="who" style="overflow:hidden"><div class="av" style="background:${personColor(p.id)};width:24px;height:24px">${esc(initials(p.name))}</div><div class="nm" style="font-size:12.5px">${esc(p.name)}</div></div>`;
+    cells.forEach(x=>{html+=`<div class="hc" style="background:${heatColor(x)};color:${x>0?'#0c0e12':'var(--faint)'}">${x>0?x:''}</div>`;});
+    html+=`<div class="hc" style="background:var(--panel2);color:var(--txt)">${total.toFixed(1)}</div></div>`;
+  });
+  grid.innerHTML=html;
+}
+const heatColor=v=>v<=0?'var(--panel2)':v<=0.5?'#214d2b':v<=1?'#3fb950':v<=1.5?'#d9a23b':'#e5534b';
+
+/* ============ INSIGHTS ============ */
+function renderInsights(){
+  const [from,to]=periodRange(insAnchor,insPeriod);
+  document.getElementById('i-label').textContent=periodLabel(insAnchor,insPeriod,from,to);
+  const rj=jobsInRange(from,to);
+  const totalDays=sum(rj,j=>j.effort);
+  const adhocDays=sum(rj.filter(j=>j.nature==='Adhoc'),j=>j.effort);
+  const plannedDays=totalDays-adhocDays;
+  const adhocPct=totalDays?Math.round(adhocDays/totalDays*100):0;
+  const brandsActive=new Set(rj.map(j=>j.brand)).size;
+  document.getElementById('ins-kpis').innerHTML=
+    kpi(rj.length,'Jobs','in period')+
+    kpi(totalDays.toFixed(1),'Total effort','days')+
+    kpi(adhocPct+'%','Adhoc / unplanned',adhocDays.toFixed(1)+' days reactive')+
+    kpi(brandsActive+(brands.length?' / '+brands.length:''),'Brands active','served this period');
+  drawChart('ch-nature','doughnut',{labels:['Planned','Adhoc'],datasets:[{data:[+plannedDays.toFixed(2),+adhocDays.toFixed(2)],backgroundColor:['#3fb950','#e5534b'],borderColor:'#171a21',borderWidth:2}]},{plugins:{legend:{position:'bottom',labels:{color:'#9aa3b2'}}}});
+  const catAgg=Object.keys(CATS).map(c=>+sum(rj.filter(j=>j.cat===c),j=>j.effort).toFixed(2));
+  drawChart('ch-cat','doughnut',{labels:Object.keys(CATS),datasets:[{data:catAgg,backgroundColor:Object.keys(CATS).map(c=>CAT_HEX[c]),borderColor:'#171a21',borderWidth:2}]},{plugins:{legend:{position:'bottom',labels:{color:'#9aa3b2',boxWidth:12}}}});
+  const usedBrands=brands.length?brands:Array.from(new Set(rj.map(j=>j.brand)));
+  const bp=usedBrands.map((b,i)=>({b,v:+sum(rj.filter(j=>j.brand===b),j=>j.effort).toFixed(2),c:PAL[i%PAL.length]})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  drawChart('ch-brand','bar',{labels:bp.map(x=>x.b),datasets:[{data:bp.map(x=>x.v),backgroundColor:bp.map(x=>x.c),borderRadius:5}]},barOpts());
+  let typeAgg={};rj.forEach(j=>{typeAgg[j.type]=(typeAgg[j.type]||0)+j.effort;});
+  const tp=Object.entries(typeAgg).map(([t,v])=>({t,v:+v.toFixed(2)})).sort((a,b)=>b.v-a.v).slice(0,8);
+  drawChart('ch-type','bar',{labels:tp.map(x=>x.t),datasets:[{data:tp.map(x=>x.v),backgroundColor:'#6c8cff',borderRadius:5}]},barOpts());
+}
+const barOpts=()=>({indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#9aa3b2'},grid:{color:'#262b35'}},y:{ticks:{color:'#c2c9d6',font:{size:11}},grid:{display:false}}}});
+function drawChart(id,type,data,opts){if(charts[id])charts[id].destroy();charts[id]=new Chart(document.getElementById(id),{type,data,options:Object.assign({responsive:true,maintainAspectRatio:false},opts)});}
+
+/* ============ DATA TABLE ============ */
+function renderData(){
+  const fb=v('flt-brand'),fp=v('flt-person'),fc=v('flt-cat'),fn=v('flt-nat'),ff=v('flt-from'),ft=v('flt-to');
+  let rows=jobs.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+  rows=rows.filter(j=>(!fb||j.brand===fb)&&(!fp||j.personId==fp)&&(!fc||j.cat===fc)&&(!fn||j.nature===fn)&&(!ff||j.date>=ff)&&(!ft||j.date<=ft));
+  document.getElementById('data-body').innerHTML=rows.length?rows.map(j=>`<tr>
+      <td>${j.date}</td><td>${esc(j.title)}</td>
+      <td><span class="pill" style="background:${brandColor(j.brand)}22;color:${brandColor(j.brand)}">${esc(j.brand)}</span></td>
+      <td><span class="pill" style="background:${(CAT_HEX[j.cat]||'#888')}22;color:${CAT_HEX[j.cat]||'#aaa'}">${esc(j.cat)}</span></td>
+      <td>${esc(j.type)}</td><td>${esc(personName(j.personId))}</td>
+      <td><span class="tag ${j.nature.toLowerCase()}">${esc(j.nature)}</span></td>
+      <td style="font-weight:600">${j.effort}</td>
+      <td>${j.status==='Done'?'<span class="tag done">Done</span>':'<span class="pill" style="background:#27314a;color:#9bb0ff">Active</span>'}</td>
+      <td><span class="x" style="color:var(--faint);cursor:pointer" onclick="askDel(${j.id})">✕</span></td></tr>`).join('')
+    :'<tr><td colspan="10" style="text-align:center;color:var(--faint);padding:24px">No jobs logged yet.</td></tr>';
+  document.getElementById('data-count').textContent=`${rows.length} records · ${sum(rows,j=>j.effort).toFixed(1)} days of effort`;
+}
+
+/* ============ EXPORT ============ */
+function exportRows(){
+  return jobs.slice().sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id).map(j=>({
+    Date:j.date,Job:j.title,Brand:j.brand,Category:j.cat,Type:j.type,
+    Artist:personName(j.personId),Nature:j.nature,Effort_Days:j.effort,Status:j.status}));
+}
+function exportXLSX(){
+  if(!jobs.length){toast('No data to export');return;}
+  const ws=XLSX.utils.json_to_sheet(exportRows());
+  ws['!cols']=[{wch:12},{wch:26},{wch:18},{wch:11},{wch:14},{wch:16},{wch:10},{wch:11},{wch:9}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Job Log');
+  XLSX.writeFile(wb,`ART-Studio-Log-${iso(new Date())}.xlsx`);
+}
+function exportCSV(){
+  if(!jobs.length){toast('No data to export');return;}
+  const rows=exportRows(),head=Object.keys(rows[0]);
+  const csv=[head.join(',')].concat(rows.map(r=>head.map(h=>`"${String(r[h]).replace(/"/g,'""')}"`).join(','))).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=`ART-Studio-Log-${iso(new Date())}.csv`;a.click();
+}
+
+/* ============ FORM ============ */
+function refreshSelects(){
+  const bs=document.getElementById('f-brand'), ps=document.getElementById('f-person');
+  bs.innerHTML=brands.length?brands.map(b=>`<option>${esc(b)}</option>`).join(''):'<option value="">— add brands in Roster —</option>';
+  ps.innerHTML=people.length?people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join(''):'<option value="">— add people in Roster —</option>';
+  document.getElementById('f-cat').innerHTML=Object.keys(CATS).map(c=>`<option>${c}</option>`).join('');
+  syncTypes();
+  // filters
+  document.getElementById('flt-brand').innerHTML='<option value="">All brands</option>'+brands.map(b=>`<option>${esc(b)}</option>`).join('');
+  document.getElementById('flt-person').innerHTML='<option value="">All artists</option>'+peopleEff().map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  document.getElementById('flt-cat').innerHTML='<option value="">All categories</option>'+Object.keys(CATS).map(c=>`<option>${c}</option>`).join('');
+  updateFoot();
+}
+function fillEffortNature(){
+  document.getElementById('f-eff').innerHTML=EFFORTS.map(e=>`<div class="chip ${e===1?'on':''}" data-eff="${e}">${e}</div>`).join('');
+  document.querySelectorAll('#f-eff .chip').forEach(c=>c.onclick=()=>{document.querySelectorAll('#f-eff .chip').forEach(x=>x.classList.remove('on'));c.classList.add('on');});
+  document.querySelectorAll('[data-nat]').forEach(c=>c.onclick=()=>{document.querySelectorAll('[data-nat]').forEach(x=>x.classList.remove('on'));c.classList.add('on');});
+}
+function syncTypes(){let cat=v('f-cat');if(!CATS[cat])cat=Object.keys(CATS)[0];document.getElementById('f-type').innerHTML=CATS[cat].types.map(t=>`<option>${t}</option>`).join('');}
+function addJob(){
+  if(!people.length||!brands.length){toast('Add people and brands in Roster first');return;}
+  const titleEl=document.getElementById('f-title'),title=titleEl.value.trim();
+  if(!title){titleEl.focus();titleEl.style.borderColor='var(--red)';return;}
+  const effEl=document.querySelector('#f-eff .chip.on'),natEl=document.querySelector('[data-nat].on');
+  const pid=parseInt(v('f-person'),10);const p=people.find(x=>x.id===pid)||people[0];
+  jobs.push({id:nextJid(),date:iso(standupDate),title,brand:v('f-brand'),cat:v('f-cat'),type:v('f-type'),
+    personId:p.id,personName:p.name,nature:natEl.dataset.nat,effort:parseFloat(effEl.dataset.eff),status:'Active'});
+  titleEl.value='';titleEl.style.borderColor='';
+  saveAll();renderStandup();titleEl.focus();toast('Added');
+}
+
+/* ============ SAMPLE DATA ============ */
+function loadSample(){
+  if((people.length||brands.length||jobs.length) && !confirm('Replace current data with sample data for EVERYONE using this shared dashboard?'))return;
+  const P=[["Aisha Khan","Sr. Designer"],["Rohan Mehta","Designer"],["Lin Zhao","Motion"],["Marco Rossi","Sr. Designer"],["Priya Nair","Designer"],["Tom Becker","Motion"],["Sara Lopez","Designer"],["Kenji Sato","Sr. Designer"],["Nadia Ali","Designer"],["Diego Cruz","Designer"],["Emma Stone","Sr. Designer"],["Yuki Tanaka","Motion"],["Omar Farid","Designer"],["Chloe Dubois","Designer"],["Raj Patel","Sr. Designer"],["Mia Wong","Designer"],["Lucas Silva","Motion"],["Fatima Noor","Designer"],["Ivan Petrov","Designer"],["Hana Kim","Sr. Designer"],["Leo Martins","Designer"],["Zara Sheikh","Designer"]];
+  brands=["Aurora Cosmetics","Banyan Bank","Celeste Foods","Drift Mobility","Ember Energy","Flora Wellness","Glide Sportswear","Halo Telecom","Indus Travel","Juno Beverages"];
+  people=P.map((p,i)=>({id:i+1,name:p[0],role:p[1]}));
+  const titles={Static:["IG static post","Quote card","Product spotlight"],Carousel:["IG carousel","Tips carousel"],GIF:["Loop GIF","Sale countdown GIF"],Emailer:["Newsletter emailer","Launch emailer"],Brochure:["Product brochure","Sales one-pager"],"Small Video":["15s reel","Promo cutdown"],Film:["Brand film edit","Testimonial film"],Guidelines:["Logo guidelines","Social guidelines"],"Brand Book":["Brand book refresh"],"Web Page":["Homepage refresh","About page"],"Landing Page":["Campaign landing page","Event LP"],"App Screen":["Onboarding screens","Checkout flow"],"Key Visual":["Festive key visual","Launch KV"],Extensions:["OOH extension","Banner suite"]};
+  const cats=Object.keys(CATS);const rnd=a=>a[Math.floor(Math.random()*a.length)];
+  jobs=[];let jid=1;const today=new Date();
+  for(let back=34;back>=0;back--){const d=addDays(today,-back);if(!isWeekday(d))continue;const count=8+Math.floor(Math.random()*9);
+    for(let k=0;k<count;k++){const cat=rnd(cats),type=rnd(CATS[cat].types),p=rnd(people),eff=rnd(EFFORTS),adhoc=Math.random()<0.28;
+      let status=back>3?"Done":(back>0&&Math.random()<0.6?"Done":"Active");
+      jobs.push({id:jid++,date:iso(d),title:rnd(titles[type]),brand:rnd(brands),cat,type,personId:p.id,personName:p.name,nature:adhoc?"Adhoc":"Planned",effort:eff,status});}}
+  saveAll();refreshSelects();renderRoster();renderCurrent();toast('Sample data loaded');
+}
+function clearJobs(){if(!confirm('Delete ALL job records for EVERYONE using this shared dashboard? Your roster (people & brands) stays.'))return;jobs=[];saveAll();renderCurrent();}
+
+/* ============ NAV ============ */
+function renderCurrent(){
+  if(curView==='standup')renderStandup();
+  else if(curView==='load')renderLoad();
+  else if(curView==='insights')renderInsights();
+  else if(curView==='roster')renderRoster();
+  else if(curView==='data')renderData();
+}
+window.show=function(view){
+  curView=view;
+  ['standup','load','insights','roster','data'].forEach(x=>document.getElementById('view-'+x).classList.toggle('hide',x!==view));
+  document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+  renderCurrent();
+};
+function bind(){
+  document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+  document.getElementById('d-prev').onclick=()=>{standupDate=addDays(standupDate,-1);renderStandup();};
+  document.getElementById('d-next').onclick=()=>{standupDate=addDays(standupDate,1);renderStandup();};
+  document.getElementById('d-today').onclick=()=>{standupDate=new Date();renderStandup();};
+  document.querySelectorAll('#load-seg button').forEach(b=>b.onclick=()=>{loadPeriod=b.dataset.per;document.querySelectorAll('#load-seg button').forEach(x=>x.classList.toggle('active',x===b));renderLoad();});
+  document.getElementById('l-prev').onclick=()=>{loadAnchor=loadPeriod==='week'?addDays(loadAnchor,-7):new Date(loadAnchor.getFullYear(),loadAnchor.getMonth()-1,1);renderLoad();};
+  document.getElementById('l-next').onclick=()=>{loadAnchor=loadPeriod==='week'?addDays(loadAnchor,7):new Date(loadAnchor.getFullYear(),loadAnchor.getMonth()+1,1);renderLoad();};
+  document.querySelectorAll('#ins-seg button').forEach(b=>b.onclick=()=>{insPeriod=b.dataset.per;document.querySelectorAll('#ins-seg button').forEach(x=>x.classList.toggle('active',x===b));renderInsights();});
+  document.getElementById('i-prev').onclick=()=>{insAnchor=insPeriod==='week'?addDays(insAnchor,-7):new Date(insAnchor.getFullYear(),insAnchor.getMonth()-1,1);renderInsights();};
+  document.getElementById('i-next').onclick=()=>{insAnchor=insPeriod==='week'?addDays(insAnchor,7):new Date(insAnchor.getFullYear(),insAnchor.getMonth()+1,1);renderInsights();};
+  document.getElementById('f-cat').onchange=syncTypes;
+  document.getElementById('f-add').onclick=addJob;
+  document.getElementById('f-title').addEventListener('keydown',e=>{if(e.key==='Enter')addJob();});
+  // roster
+  document.getElementById('r-padd').onclick=addPerson;
+  document.getElementById('r-pname').addEventListener('keydown',e=>{if(e.key==='Enter')addPerson();});
+  document.getElementById('r-prole').addEventListener('keydown',e=>{if(e.key==='Enter')addPerson();});
+  document.getElementById('r-badd').onclick=addBrand;
+  document.getElementById('r-bname').addEventListener('keydown',e=>{if(e.key==='Enter')addBrand();});
+  document.getElementById('r-sample').onclick=loadSample;
+  // data
+  ['flt-brand','flt-person','flt-cat','flt-nat','flt-from','flt-to'].forEach(id=>document.getElementById(id).onchange=renderData);
+  document.getElementById('btn-xlsx').onclick=exportXLSX;
+  document.getElementById('btn-csv').onclick=exportCSV;
+  document.getElementById('btn-clear').onclick=clearJobs;
+}
+
+/* ============ BOOT ============ */
+async function boot(){
+  await loadAll();
+  bind();
+  fillEffortNature();
+  refreshSelects();
+  updateFoot();
+  show('standup');
+  setSyncBadge('live');
+  pollTimer=setInterval(checkForUpdates,3000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkForUpdates();});
+}
+boot();
+</script>
+</body>
+</html>
